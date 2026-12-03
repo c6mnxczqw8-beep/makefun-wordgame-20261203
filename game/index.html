@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>POPWORD — the word grid that never dies</title>
+<style>
+  :root {
+    --paper: #fdf6e9;
+    --ink: #2b2118;
+    --teal: #0e7c7b;
+    --teal-dark: #0a5e5d;
+    --orange: #f2762e;
+    --orange-dark: #cf5c1d;
+    --gold: #f5b921;
+    --tile: #fffdf6;
+    --tile-edge: #e5d9bd;
+    --good: #1d9e57;
+    --bad: #c8402a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    overflow: hidden;
+  }
+  header {
+    width: 1180px; max-width: 96vw;
+    display: flex; align-items: baseline; gap: 18px;
+    padding: 10px 4px 2px;
+  }
+  .logo { font-size: 38px; font-weight: 900; letter-spacing: 1px; }
+  .logo .pop { color: var(--orange); }
+  .logo .word { color: var(--teal); }
+  .tagline { font-size: 17px; color: #6d5c43; font-weight: 600; }
+  header .spacer { flex: 1; }
+  .stat { text-align: right; }
+  .stat .k { font-size: 12px; font-weight: 800; letter-spacing: 2px; color: #8a7657; }
+  .stat .v { font-size: 30px; font-weight: 900; line-height: 1; }
+  #soundBtn {
+    border: 3px solid var(--ink); background: var(--tile); border-radius: 12px;
+    font-size: 18px; font-weight: 800; padding: 6px 12px; cursor: pointer;
+  }
+  main {
+    width: 1180px; max-width: 96vw; flex: 1;
+    display: flex; gap: 26px; align-items: flex-start;
+    padding-top: 8px;
+  }
+  .play { width: 520px; }
+  .timerRow { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  #timeVal { font-size: 26px; font-weight: 900; min-width: 74px; }
+  .barOuter {
+    flex: 1; height: 16px; border: 3px solid var(--ink); border-radius: 10px;
+    background: #fff; overflow: hidden;
+  }
+  .barInner { height: 100%; background: var(--teal); width: 100%; }
+  .barInner.low { background: var(--bad); }
+  #tray {
+    border: 3px solid var(--ink); border-radius: 16px; background: var(--tile);
+    min-height: 64px; display: flex; align-items: center; gap: 14px;
+    padding: 8px 16px; margin-bottom: 14px;
+  }
+  #trayWord { font-size: 31px; font-weight: 900; letter-spacing: 3px; flex: 1; }
+  #trayWord.empty { color: #b7a888; font-size: 20px; letter-spacing: 0; font-weight: 700; }
+  #trayInfo { font-size: 16px; font-weight: 800; text-align: right; }
+  #trayInfo.good { color: var(--good); }
+  #trayInfo.bad { color: var(--bad); }
+  #grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    position: relative;
+  }
+  .tile {
+    aspect-ratio: 1; border: 3px solid var(--tile-edge); border-radius: 18px;
+    background: var(--tile); cursor: pointer; user-select: none;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 4px 0 var(--tile-edge);
+    transition: transform 80ms ease, background 80ms ease;
+    position: relative; padding: 0;
+  }
+  .tile .ch { font-size: 46px; font-weight: 900; line-height: 1; color: var(--ink); }
+  .tile .val { font-size: 15px; font-weight: 800; color: #9a865f; }
+  .tile:hover { transform: translateY(-2px); }
+  .tile.inpath { background: var(--gold); border-color: var(--ink); box-shadow: 0 4px 0 var(--ink); }
+  .tile.inpath .val { color: #7a5b12; }
+  .tile.head { outline: 4px solid var(--orange); outline-offset: 2px; }
+  @keyframes dropIn {
+    from { transform: translateY(-46px) scale(0.92); opacity: 0.2; }
+    to { transform: translateY(0) scale(1); opacity: 1; }
+  }
+  .tile.spawn { animation: dropIn 220ms ease; }
+  @keyframes popAway {
+    40% { transform: scale(1.18) rotate(-3deg); }
+    to { transform: scale(0.2) rotate(6deg); opacity: 0; }
+  }
+  .tile.popping { animation: popAway 180ms ease forwards; }
+  .controls { display: flex; gap: 12px; margin-top: 12px; }
+  .controls button {
+    flex: 1; border: 3px solid var(--ink); border-radius: 14px;
+    font-size: 20px; font-weight: 900; padding: 12px 0; cursor: pointer;
+    background: var(--tile); color: var(--ink);
+  }
+  #popBtn { background: var(--orange); color: #fff; box-shadow: 0 5px 0 var(--orange-dark); }
+  #popBtn:disabled { background: #d8cdb2; color: #8a7c5c; box-shadow: none; cursor: default; }
+  #popBtn:not(:disabled):active { transform: translateY(3px); box-shadow: 0 2px 0 var(--orange-dark); }
+  .side { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+  .card {
+    border: 3px solid var(--ink); border-radius: 16px; background: var(--tile);
+    padding: 13px 18px;
+  }
+  .card h2 { margin: 0 0 8px; font-size: 19px; letter-spacing: 1px; }
+  .card p, .card li { font-size: 16.5px; line-height: 1.45; margin: 4px 0; }
+  .card ul { margin: 4px 0 4px 18px; padding: 0; }
+  .twist { color: var(--teal-dark); font-weight: 800; }
+  #comboVal { font-size: 34px; font-weight: 900; color: var(--orange); }
+  #comboBarOuter { height: 14px; border: 3px solid var(--ink); border-radius: 9px; background: #fff; overflow: hidden; }
+  #comboBar { height: 100%; background: var(--orange); width: 0%; }
+  .floatScore {
+    position: absolute; font-size: 34px; font-weight: 900; color: var(--orange-dark);
+    pointer-events: none; animation: floatUp 900ms ease forwards; z-index: 5;
+    text-shadow: 0 2px 0 #fff;
+  }
+  @keyframes floatUp {
+    from { transform: translateY(0); opacity: 1; }
+    to { transform: translateY(-64px); opacity: 0; }
+  }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(43, 33, 24, 0.55);
+    display: flex; align-items: center; justify-content: center; z-index: 20;
+  }
+  .overlay.hidden { display: none; }
+  .sheet {
+    background: var(--paper); border: 4px solid var(--ink); border-radius: 24px;
+    width: 640px; max-width: 92vw; padding: 30px 38px; text-align: center;
+    box-shadow: 0 14px 0 rgba(0,0,0,0.25);
+  }
+  .sheet h1 { font-size: 56px; margin: 0 0 4px; font-weight: 900; }
+  .sheet h1 .pop { color: var(--orange); }
+  .sheet h1 .word { color: var(--teal); }
+  .sheet .sub { font-size: 19px; color: #6d5c43; font-weight: 700; margin-bottom: 14px; }
+  .sheet .rules { text-align: left; font-size: 17.5px; line-height: 1.5; margin: 0 auto 18px; max-width: 520px; }
+  .bigBtn {
+    border: 3px solid var(--ink); border-radius: 16px; background: var(--teal);
+    color: #fff; font-size: 24px; font-weight: 900; padding: 14px 44px;
+    cursor: pointer; box-shadow: 0 6px 0 var(--teal-dark);
+  }
+  .bigBtn:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--teal-dark); }
+  #endStats { font-size: 21px; line-height: 1.7; margin-bottom: 18px; }
+  #endStats b { font-size: 30px; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span class="pop">POP</span><span class="word">WORD</span></div>
+  <div class="tagline">the word grid that never dies</div>
+  <div class="spacer"></div>
+  <div class="stat"><div class="k">SCORE</div><div class="v" id="scoreVal">0</div></div>
+  <div class="stat"><div class="k">WORDS</div><div class="v" id="wordsVal">0</div></div>
+  <button id="soundBtn" title="Sound on/off">SOUND ON</button>
+</header>
+<main>
+  <section class="play">
+    <div class="timerRow">
+      <div id="timeVal">2:00</div>
+      <div class="barOuter"><div class="barInner" id="timeBar"></div></div>
+    </div>
+    <div id="tray">
+      <div id="trayWord" class="empty">Tap tiles to spell a word…</div>
+      <div id="trayInfo"></div>
+    </div>
+    <div id="grid" aria-label="Letter grid"></div>
+    <div class="controls">
+      <button id="popBtn" disabled>POP IT!</button>
+      <button id="clearBtn">CLEAR</button>
+      <button id="shuffleBtn">SHUFFLE ×3</button>
+    </div>
+  </section>
+  <aside class="side">
+    <div class="card">
+      <h2>COMBO</h2>
+      <div id="comboVal">×1</div>
+      <div id="comboBarOuter"><div id="comboBar"></div></div>
+      <p>Pop another word before the orange bar drains to raise your combo — up to ×5.</p>
+    </div>
+    <div class="card">
+      <h2>HOW TO PLAY</h2>
+      <ul>
+        <li>Tap neighbouring tiles (diagonals count) to spell a word of 3+ letters.</li>
+        <li>Hit <b>POP IT!</b> — those tiles burst and new letters rain in from the top.</li>
+        <li>Letters score their corner value; longer words multiply it.</li>
+        <li>You have 2 minutes. Stuck? SHUFFLE deals a fresh grid (3 per game).</li>
+      </ul>
+      <p class="twist">The twist: the board never dies. Every word you pop refills the grid, so the game is one endless chain — speed is what scores.</p>
+    </div>
+    <div class="card">
+      <h2>BEST WORD</h2>
+      <p id="bestVal">—</p>
+    </div>
+  </aside>
+</main>
+
+<div class="overlay" id="titleOverlay">
+  <div class="sheet">
+    <h1><span class="pop">POP</span><span class="word">WORD</span></h1>
+    <div class="sub">the word grid that never dies</div>
+    <div class="rules">
+      <p>🟧 Tap neighbouring tiles to spell words of 3 or more letters.</p>
+      <p>💥 POP a word and its tiles burst — new letters rain in from the top, so the board refills forever.</p>
+      <p>🔥 Pop words back-to-back to build a combo up to ×5.</p>
+      <p>⏱️ Two minutes on the clock. Longer words, bigger scores.</p>
+    </div>
+    <button class="bigBtn" id="startBtn">START POPPING</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endOverlay">
+  <div class="sheet">
+    <h1>TIME UP!</h1>
+    <div class="sub">the grid finally rests</div>
+    <div id="endStats"></div>
+    <button class="bigBtn" id="againBtn">PLAY AGAIN</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
